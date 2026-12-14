@@ -1,0 +1,54 @@
+name: Contract Security
+
+on:
+  push:
+  pull_request:
+
+env:
+  # Must match the "pragma solidity" of your contracts (e.g. ^0.8.20 -> 0.8.26 works)
+  SOLC_VERSION: "0.8.26"
+
+jobs:
+  compile:
+    name: 1 - Compile contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install solc
+        run: npm install solc@${{ env.SOLC_VERSION }}
+      - name: Compile every contract
+        run: |
+          shopt -s nullglob
+          files=(contracts/*.sol)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No .sol files found in contracts/"; exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "Compiling $f"
+            npx solcjs --bin --abi "$f" -o build/
+          done
+          echo "All contracts compiled OK"
+
+  slither:
+    name: 2 - Static analysis (Slither)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crytic/slither-action@v0.4.0
+        with:
+          target: contracts/
+          solc-version: ${{ env.SOLC_VERSION }}
+          fail-on: medium
+
+  addresses:
+    name: 3 - Check deployed addresses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/verify.mjs
